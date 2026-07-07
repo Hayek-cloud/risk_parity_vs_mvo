@@ -1,0 +1,591 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Risk Parity vs. MVO vs. Tangency</title>
+<style>
+  :root{
+    --bg:#0b1220;
+    --panel:#131b2e;
+    --panel2:#1a2440;
+    --line:#2a3452;
+    --text:#e8ecf5;
+    --muted:#8a93ab;
+    --stock:#e2933f;
+    --bond:#5b8def;
+    --mvo:#e2933f;
+    --minvar:#aab2c5;
+    --rp:#3fd6c2;
+    --lev:#b48cff;
+    --tan:#e8c547;
+    --grid:#25304a;
+    --good:#4ade80;
+  }
+  *{box-sizing:border-box;}
+  html, body{height:auto; overflow-y:auto; overflow-x:hidden;}
+  body{
+    margin:0; background:var(--bg); color:var(--text);
+    font-family: -apple-system, "Segoe UI", Calibri, Arial, sans-serif;
+    padding:28px 20px 60px;
+  }
+  .app{max-width:1180px; margin:0 auto;}
+  header{margin-bottom:22px;}
+  h1{font-size:22px; margin:0 0 4px; letter-spacing:0.2px;}
+  header p{color:var(--muted); margin:0; font-size:13.5px;}
+
+  .layout{display:grid; grid-template-columns:280px 1fr; gap:20px; align-items:start;}
+  @media (max-width:560px){ .layout{grid-template-columns:1fr;} }
+
+  .card{
+    background:var(--panel);
+    border:1px solid var(--line);
+    border-radius:10px;
+    padding:18px 20px;
+  }
+  .controls h2{font-size:12px; text-transform:uppercase; letter-spacing:0.08em; color:var(--muted); margin:0 0 12px;}
+  .asset-block{margin-bottom:18px; padding-bottom:16px; border-bottom:1px solid var(--line);}
+  .asset-block:last-of-type{border-bottom:none;}
+  .asset-title{display:flex; align-items:center; gap:8px; font-weight:600; font-size:13.5px; margin-bottom:10px;}
+  .dot{width:9px; height:9px; border-radius:50%; display:inline-block;}
+  .dot.stock{background:var(--stock);}
+  .dot.bond{background:var(--bond);}
+
+  .field{margin-bottom:12px;}
+  .field:last-child{margin-bottom:0;}
+  .field-row{display:flex; justify-content:space-between; font-size:12.5px; margin-bottom:5px;}
+  .field-row span:last-child{color:var(--text); font-variant-numeric:tabular-nums; font-weight:600;}
+  .field-row span:first-child{color:var(--muted);}
+
+  input[type=range]{
+    -webkit-appearance:none; appearance:none;
+    width:100%; height:4px; border-radius:2px; background:var(--grid); outline:none;
+  }
+  input[type=range]::-webkit-slider-thumb{
+    -webkit-appearance:none; appearance:none;
+    width:15px; height:15px; border-radius:50%;
+    background:var(--text); border:2px solid var(--bg); cursor:pointer;
+    box-shadow:0 0 0 1px var(--line);
+  }
+  input[type=range]::-moz-range-thumb{
+    width:15px; height:15px; border-radius:50%;
+    background:var(--text); border:2px solid var(--bg); cursor:pointer;
+  }
+
+  button.reset{
+    margin-top:6px; width:100%; padding:9px 10px; border-radius:7px;
+    border:1px solid var(--line); background:var(--panel2); color:var(--text);
+    font-size:12.5px; cursor:pointer;
+  }
+  button.reset:hover{border-color:#3c4a6e;}
+
+  .toggle-row{
+    display:flex; align-items:center; justify-content:space-between;
+    background:var(--panel2); border:1px solid var(--line); border-radius:8px;
+    padding:10px 12px; margin-bottom:16px;
+  }
+  .toggle-row label{font-size:12.5px; font-weight:600; cursor:pointer;}
+  .switch{position:relative; display:inline-block; width:38px; height:21px; flex-shrink:0; cursor:pointer;}
+  .switch input{opacity:0; width:0; height:0;}
+  .slider-pill{
+    position:absolute; inset:0; background:var(--grid); border-radius:999px; cursor:pointer; transition:0.15s;
+  }
+  .slider-pill::before{
+    content:""; position:absolute; width:15px; height:15px; left:3px; top:3px;
+    background:var(--text); border-radius:50%; transition:0.15s;
+  }
+  .switch input:checked + .slider-pill{background:var(--rp);}
+  .switch input:checked + .slider-pill::before{transform:translateX(17px);}
+
+  .viz{display:flex; flex-direction:column; gap:20px;}
+
+  .card h3{font-size:13px; text-transform:uppercase; letter-spacing:0.07em; color:var(--muted); margin:0 0 14px;}
+
+  svg text{font-family:inherit;}
+  .axis-label{fill:var(--muted); font-size:10.5px;}
+  .grid-line{stroke:var(--grid); stroke-width:1;}
+  .frontier-path{fill:none; stroke:#59637d; stroke-width:2;}
+  .cal-line{fill:none; stroke:var(--lev); stroke-width:1.6; stroke-dasharray:5 4; opacity:0.85;}
+  .cml-line{fill:none; stroke:var(--tan); stroke-width:1.6; stroke-dasharray:2 3; opacity:0.85;}
+  .target-line{stroke:var(--muted); stroke-width:1; stroke-dasharray:3 3;}
+
+  .legend{display:flex; flex-wrap:wrap; gap:14px 18px; margin-top:10px; font-size:12px; color:var(--muted);}
+  .legend-item{display:flex; align-items:center; gap:7px;}
+  .swatch{width:13px; height:13px; display:inline-block; flex-shrink:0;}
+
+  .bars-grid{display:grid; grid-template-columns:150px 1fr; row-gap:14px; align-items:center; font-size:12.5px;}
+  .bar-label{color:var(--muted);}
+  .bar-track{height:22px; border-radius:5px; overflow:hidden; display:flex; background:var(--grid);}
+  .bar-seg{display:flex; align-items:center; justify-content:center; font-size:11px; color:#0b1220; font-weight:700; white-space:nowrap;}
+  .bar-seg.stock{background:var(--stock);}
+  .bar-seg.bond{background:var(--bond); color:#0b1220;}
+
+  .section-sub{color:var(--muted); font-size:11.5px; margin:2px 0 10px;}
+
+  table.summary{width:100%; border-collapse:collapse; font-size:13px;}
+  table.summary th, table.summary td{
+    text-align:right; padding:9px 10px; border-bottom:1px solid var(--line);
+  }
+  table.summary th:first-child, table.summary td:first-child{text-align:left;}
+  table.summary th{color:var(--muted); font-weight:600; font-size:11.5px; text-transform:uppercase; letter-spacing:0.04em;}
+  table.summary td.label{color:var(--text); font-weight:600;}
+  table.summary tr:last-child td{border-bottom:none;}
+  table.summary tr.dim{opacity:0.4;}
+
+  .callout{display:flex; gap:24px; flex-wrap:wrap; margin-bottom:18px;}
+  .stat{flex:1; min-width:170px; transition:opacity 0.15s;}
+  .stat.hidden{display:none;}
+  .rp-stat-row{display:flex; gap:24px; flex-wrap:wrap; width:100%; padding-top:16px; margin-top:2px; border-top:1px dashed var(--line);}
+  .rp-stat-row.hidden{display:none;}
+  .rp-stat-row .stat{flex:1; min-width:170px;}
+  .stat .big{font-size:30px; font-weight:700; font-variant-numeric:tabular-nums; line-height:1.1;}
+  .stat .lbl{font-size:11.5px; color:var(--muted); margin-top:4px;}
+
+  .note{font-size:11.5px; color:var(--muted); margin-top:12px; line-height:1.5;}
+  .note b{color:var(--text);}
+
+  .formula-line{
+    font-family: Cambria, "Times New Roman", serif; font-size:13.5px; color:var(--text);
+    background:var(--panel2); border:1px solid var(--line); border-radius:6px;
+    padding:8px 12px; margin:10px 0 0; text-align:center;
+  }
+</style>
+</head>
+<body>
+<div class="app">
+  <header>
+    <h1>Risk Parity vs. MVO vs. Tangency: Two-Asset Illustration</h1>
+    <p>Stocks and bonds only. Start with the MVO solution, then toggle risk parity on to compare.</p>
+  </header>
+
+  <div class="layout">
+    <aside class="card controls">
+      <h2>Inputs</h2>
+
+      <div class="asset-block">
+        <div class="asset-title"><span class="dot stock"></span>Stocks</div>
+        <div class="field">
+          <div class="field-row"><span>Expected return</span><span id="v-m1">6.25%</span></div>
+          <input type="range" id="m1" min="0" max="0.15" step="0.0025" value="0.0625">
+        </div>
+        <div class="field">
+          <div class="field-row"><span>Volatility</span><span id="v-s1">17.50%</span></div>
+          <input type="range" id="s1" min="0.03" max="0.35" step="0.0025" value="0.175">
+        </div>
+      </div>
+
+      <div class="asset-block">
+        <div class="asset-title"><span class="dot bond"></span>Bonds</div>
+        <div class="field">
+          <div class="field-row"><span>Expected return</span><span id="v-m2">4.00%</span></div>
+          <input type="range" id="m2" min="0" max="0.08" step="0.0025" value="0.04">
+        </div>
+        <div class="field">
+          <div class="field-row"><span>Volatility</span><span id="v-s2">4.50%</span></div>
+          <input type="range" id="s2" min="0.01" max="0.15" step="0.0025" value="0.045">
+        </div>
+      </div>
+
+      <div class="asset-block">
+        <div class="field">
+          <div class="field-row"><span>Correlation (stocks, bonds)</span><span id="v-rho">0.20</span></div>
+          <input type="range" id="rho" min="-0.9" max="0.9" step="0.05" value="0.2">
+        </div>
+        <div class="field">
+          <div class="field-row"><span>Max acceptable volatility</span><span id="v-target">11.00%</span></div>
+          <input type="range" id="target" min="0.03" max="0.22" step="0.0025" value="0.11">
+        </div>
+        <div class="field">
+          <div class="field-row"><span>Risk-free / financing rate</span><span id="v-rf">0.00%</span></div>
+          <input type="range" id="rf" min="0" max="0.06" step="0.0025" value="0">
+        </div>
+      </div>
+
+      <button class="reset" id="resetBtn">Reset to base case</button>
+    </aside>
+
+    <main class="viz">
+
+      <section class="card">
+        <div class="toggle-row">
+          <label for="showRP">Show risk parity</label>
+          <label class="switch">
+            <input type="checkbox" id="showRP">
+            <span class="slider-pill"></span>
+          </label>
+        </div>
+
+        <div class="callout">
+          <div class="stat">
+            <div class="big" id="stat-mvo-er" style="color:var(--mvo)">6.25%</div>
+            <div class="lbl">MVO solution: E[R] at target vol</div>
+          </div>
+          <div class="stat">
+            <div class="big" id="stat-tan-er" style="color:var(--tan)">6.25%</div>
+            <div class="lbl">Tangency (levered): E[R] at same target vol</div>
+          </div>
+          <div class="rp-stat-row rp-only hidden">
+            <div class="stat">
+              <div class="big" id="stat-rp-er" style="color:var(--lev)">6.25%</div>
+              <div class="lbl">Risk parity (levered): E[R] at same target vol</div>
+            </div>
+            <div class="stat">
+              <div class="big" id="stat-leverage" style="color:var(--lev)">1.00x</div>
+              <div class="lbl">Leverage for risk parity to reach target vol</div>
+            </div>
+          </div>
+        </div>
+
+        <h3>Frontier: return vs. volatility</h3>
+        <div id="chart-holder"></div>
+        <div class="legend" id="legend"></div>
+      </section>
+
+      <section class="card">
+        <h3>Weights vs. risk contribution</h3>
+        <div class="bars-grid" id="bars-grid"></div>
+        <div class="formula-line rp-only hidden" id="formula-line">&mdash;</div>
+      </section>
+
+      <section class="card">
+        <h3>Solutions side by side</h3>
+        <table class="summary" id="summary-table"></table>
+        <div class="note" id="edge-note"></div>
+      </section>
+
+      <section class="card">
+        <h3>Tangency portfolio</h3>
+        <div class="formula-line" id="tangency-numbers">&mdash;</div>
+        <div class="note" id="tangency-clamp-note"></div>
+      </section>
+
+    </main>
+  </div>
+</div>
+
+<script>
+(function(){
+  const ids = ["m1","s1","m2","s2","rho","target","rf"];
+  const defaults = { m1:0.0625, s1:0.175, m2:0.04, s2:0.045, rho:0.2, target:0.11, rf:0 };
+  const els = {};
+  ids.forEach(id => els[id] = document.getElementById(id));
+  const showRPEl = document.getElementById("showRP");
+
+  function pct(x, d){ d = (d===undefined)?2:d; return (x*100).toFixed(d) + "%"; }
+
+  function volOnly(w, s1, s2, rho){
+    const w2 = 1-w;
+    const v2 = w*w*s1*s1 + w2*w2*s2*s2 + 2*w*w2*rho*s1*s2;
+    return Math.sqrt(Math.max(0, v2));
+  }
+
+  function riskContribs(w, s1, s2, rho){
+    const w2 = 1-w;
+    const vol = volOnly(w, s1, s2, rho);
+    if (vol < 1e-9) return { rc1:0, rc2:0, vol:0 };
+    const cov1 = w*s1*s1 + w2*rho*s1*s2;
+    const cov2 = w2*s2*s2 + w*rho*s1*s2;
+    return { rc1: w*cov1/vol, rc2: w2*cov2/vol, vol };
+  }
+
+  function tangencyWeight(m1, s1, m2, s2, rho, rf){
+    const e1 = m1-rf, e2 = m2-rf;
+    const z1 = s2*s2*e1 - rho*s1*s2*e2;
+    const z2 = s1*s1*e2 - rho*s1*s2*e1;
+    const denom = z1+z2;
+    if (Math.abs(denom) < 1e-9) return { w: 0.5, raw: 0.5 };
+    const raw = z1/denom;
+    return { w: Math.min(1, Math.max(0, raw)), raw };
+  }
+
+  function buildFrontier(m1,s1,m2,s2,rho, n){
+    n = n || 401;
+    const pts = [];
+    for (let i=0;i<n;i++){
+      const w = i/(n-1);
+      pts.push({ w, ret: w*m1+(1-w)*m2, vol: volOnly(w,s1,s2,rho) });
+    }
+    return pts;
+  }
+
+  function findMinVar(pts){
+    let best = pts[0];
+    for (const p of pts) if (p.vol < best.vol) best = p;
+    return best;
+  }
+
+  function findMVOSolution(pts, minVar, targetVol){
+    const upper = pts.filter(p => p.w >= minVar.w);
+    if (targetVol <= minVar.vol) return Object.assign({}, minVar, { clamp:"min" });
+    const last = upper[upper.length-1];
+    if (targetVol >= last.vol) return Object.assign({}, last, { clamp:"max" });
+    for (let i=0;i<upper.length-1;i++){
+      const a = upper[i], b = upper[i+1];
+      if ((a.vol - targetVol) * (b.vol - targetVol) <= 0 && b.vol !== a.vol){
+        const t = (targetVol - a.vol) / (b.vol - a.vol);
+        return { w: a.w + t*(b.w-a.w), vol: targetVol, ret: a.ret + t*(b.ret-a.ret), clamp: null };
+      }
+    }
+    return last;
+  }
+
+  function readInputs(){
+    const v = {};
+    ids.forEach(id => v[id] = parseFloat(els[id].value));
+    return v;
+  }
+
+  function fmtSliderLabels(v){
+    document.getElementById("v-m1").textContent = pct(v.m1);
+    document.getElementById("v-s1").textContent = pct(v.s1);
+    document.getElementById("v-m2").textContent = pct(v.m2);
+    document.getElementById("v-s2").textContent = pct(v.s2);
+    document.getElementById("v-rho").textContent = v.rho.toFixed(2);
+    document.getElementById("v-target").textContent = pct(v.target);
+    document.getElementById("v-rf").textContent = pct(v.rf);
+  }
+
+  function trackFill(el, min, max, color){
+    const frac = (parseFloat(el.value)-min)/(max-min);
+    const pctVal = Math.max(0, Math.min(1, frac)) * 100;
+    el.style.background = "linear-gradient(90deg, " + color + " 0%, " + color + " " + pctVal + "%, #25304a " + pctVal + "%, #25304a 100%)";
+  }
+
+  function updateTrackFills(){
+    trackFill(els.m1, 0, 0.15, "#e2933f");
+    trackFill(els.s1, 0.03, 0.35, "#e2933f");
+    trackFill(els.m2, 0, 0.08, "#5b8def");
+    trackFill(els.s2, 0.01, 0.15, "#5b8def");
+    trackFill(els.rho, -0.9, 0.9, "#8a93ab");
+    trackFill(els.target, 0.03, 0.22, "#8a93ab");
+    trackFill(els.rf, 0, 0.06, "#8a93ab");
+  }
+
+  // Chart geometry -- taller than before for easier point separation
+  const W = 760, H = 540, ML = 56, MR = 18, MT = 18, MB = 44;
+  const PW = W-ML-MR, PH = H-MT-MB;
+
+  function render(){
+    const v = readInputs();
+    fmtSliderLabels(v);
+    updateTrackFills();
+    const showRP = showRPEl.checked;
+
+    document.querySelectorAll(".rp-only").forEach(el => el.classList.toggle("hidden", !showRP));
+
+    const { m1, s1, m2, s2, rho, target, rf } = v;
+
+    const pts = buildFrontier(m1,s1,m2,s2,rho);
+    const minVar = findMinVar(pts);
+    const mvo = findMVOSolution(pts, minVar, target);
+
+    const wRPStock = s2/(s1+s2);
+    const rp = { w: wRPStock, ret: wRPStock*m1 + (1-wRPStock)*m2, vol: volOnly(wRPStock, s1, s2, rho) };
+    const rcRP = riskContribs(wRPStock, s1, s2, rho);
+    const rcMVO = riskContribs(mvo.w, s1, s2, rho);
+
+    const leverage = rp.vol > 1e-9 ? target/rp.vol : 0;
+    const erLevered = rp.ret + (leverage-1)*(rp.ret - rf);
+    const volLevered = leverage * rp.vol;
+
+    const tanW = tangencyWeight(m1, s1, m2, s2, rho, rf);
+    const tan = { w: tanW.w, ret: tanW.w*m1 + (1-tanW.w)*m2, vol: volOnly(tanW.w, s1, s2, rho) };
+    const tanLeverage = tan.vol > 1e-9 ? target/tan.vol : 0;
+    const tanErLevered = tan.ret + (tanLeverage-1)*(tan.ret - rf);
+    const tanVolLevered = tanLeverage * tan.vol;
+    const tanClamped = tanW.raw < 0 || tanW.raw > 1;
+
+    // ---- stat callouts ----
+    document.getElementById("stat-mvo-er").textContent = pct(mvo.ret);
+    document.getElementById("stat-rp-er").textContent = pct(erLevered);
+    document.getElementById("stat-tan-er").textContent = pct(tanErLevered);
+    document.getElementById("stat-leverage").textContent = leverage.toFixed(2) + "x";
+
+    // ---- edge case note ----
+    const noteEl = document.getElementById("edge-note");
+    if (mvo.clamp === "min"){
+      noteEl.textContent = "Target volatility is below the minimum-variance mix (\u2248 " + pct(minVar.vol) + "); showing that instead.";
+    } else if (mvo.clamp === "max"){
+      noteEl.textContent = "Target volatility exceeds 100% stocks (" + pct(s1) + "); showing the all-stock portfolio.";
+    } else {
+      noteEl.textContent = "";
+    }
+
+    // ---- chart bounds ----
+    const volCandidates = [minVar.vol, mvo.vol, tan.vol, tanVolLevered, target];
+    if (showRP) volCandidates.push(rp.vol, volLevered);
+    const allVols = pts.map(p=>p.vol).concat(volCandidates);
+    const xMax = Math.max.apply(null, allVols) * 1.12;
+    const xMin = 0;
+    const retCandidates = [minVar.ret, tanErLevered, rf, m1, m2];
+    if (showRP) retCandidates.push(erLevered);
+    const allRets = pts.map(p=>p.ret).concat(retCandidates);
+    let yMin = Math.min.apply(null, allRets), yMax = Math.max.apply(null, allRets);
+    const pad = (yMax-yMin)*0.15 || 0.01;
+    yMin -= pad; yMax += pad;
+
+    const xScale = x => ML + (x-xMin)/(xMax-xMin) * PW;
+    const yScale = y => MT + PH - (y-yMin)/(yMax-yMin) * PH;
+
+    function niceTicks(min, max, count){
+      const range = max-min;
+      const raw = range/count;
+      const mag = Math.pow(10, Math.floor(Math.log10(raw)));
+      const norm = raw/mag;
+      let step;
+      if (norm < 1.5) step = 1*mag; else if (norm < 3) step = 2*mag; else if (norm < 7) step = 5*mag; else step = 10*mag;
+      const ticks = [];
+      let t = Math.ceil(min/step)*step;
+      for (; t <= max + 1e-12; t += step) ticks.push(t);
+      return ticks;
+    }
+
+    const xTicks = niceTicks(xMin, xMax, 6);
+    const yTicks = niceTicks(yMin, yMax, 7);
+
+    let svg = '<svg viewBox="0 0 ' + W + ' ' + H + '" width="100%" style="max-width:100%; display:block;">';
+
+    xTicks.forEach(t => {
+      const x = xScale(t);
+      svg += '<line class="grid-line" x1="'+x+'" y1="'+MT+'" x2="'+x+'" y2="'+(MT+PH)+'"/>';
+      svg += '<text class="axis-label" x="'+x+'" y="'+(MT+PH+16)+'" text-anchor="middle">'+ (t*100).toFixed(0) +'%</text>';
+    });
+    yTicks.forEach(t => {
+      const y = yScale(t);
+      svg += '<line class="grid-line" x1="'+ML+'" y1="'+y+'" x2="'+(ML+PW)+'" y2="'+y+'"/>';
+      svg += '<text class="axis-label" x="'+(ML-8)+'" y="'+(y+3)+'" text-anchor="end">'+ (t*100).toFixed(0) +'%</text>';
+    });
+
+    svg += '<text class="axis-label" x="'+(ML+PW/2)+'" y="'+(H-6)+'" text-anchor="middle">Portfolio volatility</text>';
+    svg += '<text class="axis-label" x="14" y="'+(MT+PH/2)+'" text-anchor="middle" transform="rotate(-90 14 '+(MT+PH/2)+')">Expected return</text>';
+
+    const xT = xScale(target);
+    svg += '<line class="target-line" x1="'+xT+'" y1="'+MT+'" x2="'+xT+'" y2="'+(MT+PH)+'"/>';
+
+    let d = "";
+    pts.forEach((p,i) => { d += (i===0?"M":"L") + xScale(p.vol).toFixed(2) + "," + yScale(p.ret).toFixed(2) + " "; });
+    svg += '<path class="frontier-path" d="'+d+'"/>';
+
+    if (showRP){
+      const slope = rp.vol > 1e-9 ? (rp.ret - rf)/rp.vol : 0;
+      const calY2 = rf + slope*xMax;
+      svg += '<line class="cal-line" x1="'+xScale(0)+'" y1="'+yScale(rf)+'" x2="'+xScale(xMax)+'" y2="'+yScale(calY2)+'"/>';
+    }
+    const tanSlope = tan.vol > 1e-9 ? (tan.ret - rf)/tan.vol : 0;
+    const cmlY2 = rf + tanSlope*xMax;
+    svg += '<line class="cml-line" x1="'+xScale(0)+'" y1="'+yScale(rf)+'" x2="'+xScale(xMax)+'" y2="'+yScale(cmlY2)+'"/>';
+
+    // ---- marker shapes (shape + color, redundant coding for clarity) ----
+    function circle(x,y,r,fill){ return '<circle cx="'+x+'" cy="'+y+'" r="'+r+'" fill="'+fill+'" stroke="#0b1220" stroke-width="1.5"/>'; }
+    function square(x,y,s,fill){ return '<rect x="'+(x-s)+'" y="'+(y-s)+'" width="'+(2*s)+'" height="'+(2*s)+'" fill="'+fill+'" stroke="#0b1220" stroke-width="1.5"/>'; }
+    function triangle(x,y,s,fill){ return '<path d="M '+x+' '+(y-s*1.15)+' L '+(x+s)+' '+(y+s*0.85)+' L '+(x-s)+' '+(y+s*0.85)+' Z" fill="'+fill+'" stroke="#0b1220" stroke-width="1.5"/>'; }
+    function diamond(x,y,s,fill,strokeOnly){
+      const stroke = strokeOnly ? fill : "#0b1220";
+      const fillAttr = strokeOnly ? "none" : fill;
+      return '<path d="M '+x+' '+(y-s)+' L '+(x+s)+' '+y+' L '+x+' '+(y+s)+' L '+(x-s)+' '+y+' Z" fill="'+fillAttr+'" stroke="'+stroke+'" stroke-width="1.6"/>';
+    }
+
+    // pure assets: hollow diamonds (de-emphasized reference points)
+    svg += diamond(xScale(s1), yScale(m1), 6, "#e2933f", true);
+    svg += diamond(xScale(s2), yScale(m2), 6, "#5b8def", true);
+
+    // minimum-variance: square
+    svg += square(xScale(minVar.vol), yScale(minVar.ret), 6, "#aab2c5");
+
+    // MVO: circle
+    svg += circle(xScale(mvo.vol), yScale(mvo.ret), 7.5, "#e2933f");
+
+    // risk parity: triangles (only when toggled on)
+    if (showRP){
+      svg += triangle(xScale(rp.vol), yScale(rp.ret), 6.5, "#3fd6c2");
+      svg += triangle(xScale(volLevered), yScale(erLevered), 8, "#b48cff");
+    }
+
+    // tangency: filled diamonds
+    svg += diamond(xScale(tan.vol), yScale(tan.ret), 6.5, "#e8c547");
+    svg += diamond(xScale(tanVolLevered), yScale(tanErLevered), 8, "#e8c547");
+
+    svg += '</svg>';
+    document.getElementById("chart-holder").innerHTML = svg;
+
+    // ---- legend ----
+    function legendItem(shapeSvg, label){
+      return '<span class="legend-item"><svg class="swatch" viewBox="0 0 20 20">'+shapeSvg+'</svg>'+label+'</span>';
+    }
+    let legendHtml =
+      legendItem('<circle cx="10" cy="10" r="7" fill="#e2933f"/>', "MVO") +
+      legendItem('<rect x="4" y="4" width="12" height="12" fill="#aab2c5"/>', "Minimum variance") +
+      legendItem('<path d="M6 6 L14 10 L6 14 L2 10 Z" fill="none" stroke="#e2933f" stroke-width="1.6"/><path d="M14 6 L18 10 L14 14 L10 10 Z" fill="none" stroke="#5b8def" stroke-width="1.6"/>', "Pure assets");
+    if (showRP){
+      legendHtml +=
+        legendItem('<path d="M10 3 L17 16 L3 16 Z" fill="#3fd6c2"/>', "Risk parity (unlevered)") +
+        legendItem('<path d="M10 3 L17 16 L3 16 Z" fill="#b48cff"/>', "Risk parity (levered)");
+    }
+    legendHtml +=
+      legendItem('<path d="M10 3 L17 10 L10 17 L3 10 Z" fill="#e8c547"/>', "Tangency (unlevered / levered)") +
+      legendItem('<span style="display:inline-block; width:14px; height:0; border-top:2px dashed #8a93ab; margin-top:9px;"></span>', "Target volatility");
+    document.getElementById("legend").innerHTML = legendHtml;
+
+    // ---- weights & risk-contribution bars ----
+    const mvoStockW = mvo.w, mvoBondW = 1-mvo.w;
+    const rpStockW = rp.w, rpBondW = 1-rp.w;
+    const mvoRCTotal = rcMVO.rc1 + rcMVO.rc2 || 1;
+    const rpRCTotal = rcRP.rc1 + rcRP.rc2 || 1;
+    const mvoRCShare1 = rcMVO.rc1/mvoRCTotal, mvoRCShare2 = rcMVO.rc2/mvoRCTotal;
+    const rpRCShare1 = rcRP.rc1/rpRCTotal, rpRCShare2 = rcRP.rc2/rpRCTotal;
+
+    function barRow(label, share1, share2){
+      return '<div class="bar-label">'+label+'</div>' +
+        '<div class="bar-track">' +
+          '<div class="bar-seg stock" style="width:'+(share1*100).toFixed(1)+'%">'+ (share1>0.08? (share1*100).toFixed(0)+'%':'') +'</div>' +
+          '<div class="bar-seg bond" style="width:'+(share2*100).toFixed(1)+'%">'+ (share2>0.08? (share2*100).toFixed(0)+'%':'') +'</div>' +
+        '</div>';
+    }
+
+    let barsHtml = barRow("MVO &mdash; weight", mvoStockW, mvoBondW) + barRow("MVO &mdash; risk share", mvoRCShare1, mvoRCShare2);
+    if (showRP){
+      barsHtml += barRow("Risk parity &mdash; weight", rpStockW, rpBondW) + barRow("Risk parity &mdash; risk share", rpRCShare1, rpRCShare2);
+    }
+    document.getElementById("bars-grid").innerHTML = barsHtml;
+
+    document.getElementById("formula-line").innerHTML =
+      "w<sub>stock</sub> = &sigma;<sub>bond</sub> / (&sigma;<sub>stock</sub> + &sigma;<sub>bond</sub>) = " + pct(s2,1) + " / (" + pct(s1,1) + " + " + pct(s2,1) + ") = " + pct(wRPStock,1);
+
+    // ---- summary table ----
+    const table = document.getElementById("summary-table");
+    let rows = '<tr><th>Solution</th><th>Stocks</th><th>Bonds</th><th>E[R]</th><th>Volatility</th><th>Leverage</th></tr>';
+    rows += '<tr><td class="label">MVO (max return at target vol)</td><td>'+pct(mvoStockW,1)+'</td><td>'+pct(mvoBondW,1)+'</td><td>'+pct(mvo.ret)+'</td><td>'+pct(mvo.vol)+'</td><td>1.00x</td></tr>';
+    rows += '<tr><td class="label">Minimum variance</td><td>'+pct(minVar.w,1)+'</td><td>'+pct(1-minVar.w,1)+'</td><td>'+pct(minVar.ret)+'</td><td>'+pct(minVar.vol)+'</td><td>1.00x</td></tr>';
+    if (showRP){
+      rows += '<tr><td class="label">Risk parity (unlevered)</td><td>'+pct(rpStockW,1)+'</td><td>'+pct(rpBondW,1)+'</td><td>'+pct(rp.ret)+'</td><td>'+pct(rp.vol)+'</td><td>1.00x</td></tr>';
+      rows += '<tr><td class="label">Risk parity (levered to target)</td><td>'+pct(rpStockW,1)+'</td><td>'+pct(rpBondW,1)+'</td><td>'+pct(erLevered)+'</td><td>'+pct(volLevered)+'</td><td>'+leverage.toFixed(2)+'x</td></tr>';
+    }
+    rows += '<tr><td class="label">Tangency (levered to target)</td><td>'+pct(tan.w,1)+'</td><td>'+pct(1-tan.w,1)+'</td><td>'+pct(tanErLevered)+'</td><td>'+pct(tanVolLevered)+'</td><td>'+tanLeverage.toFixed(2)+'x</td></tr>';
+    table.innerHTML = rows;
+
+    // ---- tangency card ----
+    let tanLine = "Tangency weight: stocks " + pct(tan.w,1) + ", bonds " + pct(1-tan.w,1) +
+      " &nbsp;&mdash;&nbsp; Sharpe = " + (tan.vol>1e-9 ? ((tan.ret-rf)/tan.vol).toFixed(2) : "\u2014");
+    if (showRP) tanLine += " (risk parity Sharpe = " + (rp.vol>1e-9 ? ((rp.ret-rf)/rp.vol).toFixed(2) : "\u2014") + ")";
+    document.getElementById("tangency-numbers").innerHTML = tanLine;
+
+    const tanClampNote = document.getElementById("tangency-clamp-note");
+    tanClampNote.textContent = tanClamped
+      ? "True tangency weight is outside 0\u2013100% here (would require shorting); clamped to the long-only boundary."
+      : "";
+  }
+
+  ids.forEach(id => els[id].addEventListener("input", render));
+  showRPEl.addEventListener("change", render);
+
+  document.getElementById("resetBtn").addEventListener("click", function(){
+    ids.forEach(id => els[id].value = defaults[id]);
+    showRPEl.checked = false;
+    render();
+  });
+
+  render();
+})();
+</script>
+</body>
+</html>
